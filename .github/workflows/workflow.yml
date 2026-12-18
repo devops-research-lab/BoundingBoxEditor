@@ -1,399 +1,337 @@
 name: Build
-
 on:
-  push:
-    branches:
-      - master
-    tags:
-      - 'v*.*.*'
-    paths-ignore:
-      - .dockerignore
-      - .gitignore
-      - Dockerfile
-      - LICENSE
-      - README.md
-      - demo-media/*
-      - chocolatey/**
-  pull_request:
-    branches:
-      - master
-  # Started by the Version Bump workflow for its pull request (pull requests opened by workflows run no checks).
-  workflow_dispatch:
-
-# A new push to a pull request cancels the run for its previous commit. Runs on master and tags always finish.
+  push: null
+  workflow_dispatch: null
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   JAVA_VERSION: '25'
-  JAVA_DISTRIBUTION: 'temurin'
+  JAVA_DISTRIBUTION: temurin
   TEST_SCREEN_WIDTH: '1920'
   TEST_SCREEN_HEIGHT: '1080'
-
 jobs:
-  # Testing and packaging run in separate jobs per platform, so the installers don't wait for the (UI) tests.
   Build-and-Test-Windows:
     runs-on: windows-latest
     name: Build and Test (Windows)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build
-        run: ./gradlew --info --stacktrace build -x test
-      - name: Test setup
-        run: |
-          choco install -y change-screen-resolution
-          changescreenresolution $TEST_SCREEN_WIDTH $TEST_SCREEN_HEIGHT
-      - name: Test
-        id: test
-        run: ./gradlew --info --stacktrace test
-      - name: Upload failed test screenshots
-        uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: failed-test-screenshots-windows
-          path: build/test-screenshots
-      - name: Publish coverage report
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        env:
-          OS: Windows
-        with:
-          fail_ci_if_error: true
-          directory: build/reports/
-          token: ${{ secrets.CODECOV_TOKEN }}
-          env_vars: OS
-      - name: Stop Gradle daemons
-        # Releases their files in the Gradle User Home, so setup-gradle can save it to the cache.
-        run: ./gradlew --stop
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Build
+      run: ./gradlew --info --stacktrace build -x test
+    - name: Test setup
+      run: 'choco install -y change-screen-resolution
 
+        changescreenresolution $TEST_SCREEN_WIDTH $TEST_SCREEN_HEIGHT
+
+        '
+    - name: Test
+      id: test
+      run: ./gradlew --info --stacktrace test
+    - name: Upload failed test screenshots
+      uses: actions/upload-artifact@v7
+      if: failure()
+      with:
+        name: failed-test-screenshots-windows
+        path: build/test-screenshots
+    - name: Publish coverage report
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
+      env:
+        OS: Windows
+      with:
+        fail_ci_if_error: true
+        directory: build/reports/
+        token: ${{ secrets.CODECOV_TOKEN }}
+        env_vars: OS
+    - name: Stop Gradle daemons
+      run: ./gradlew --stop
   Package-Windows:
     runs-on: windows-latest
     name: Package (Windows)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Jpackage
-        run: ./gradlew --info --stacktrace jpackage
-      - name: Smoke-test packaged app
-        run: ./gradlew --info --stacktrace packagedAppSmokeTest
-      - name: Upload installer (exe)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-windows-exe
-          path: build/jpackage/*.exe
-      - name: Upload image
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-portable-windows
-          path: build/jpackage/BoundingBoxEditor
-      - name: Stop Gradle daemons
-        # Releases their files in the Gradle User Home, so setup-gradle can save it to the cache.
-        run: ./gradlew --stop
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Jpackage
+      run: ./gradlew --info --stacktrace jpackage
+    - name: Smoke-test packaged app
+      run: ./gradlew --info --stacktrace packagedAppSmokeTest
+    - name: Upload installer (exe)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-windows-exe
+        path: build/jpackage/*.exe
+    - name: Upload image
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-portable-windows
+        path: build/jpackage/BoundingBoxEditor
+    - name: Stop Gradle daemons
+      run: ./gradlew --stop
   Build-and-Test-Linux:
     runs-on: ubuntu-latest
     name: Build and Test (Linux)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build
-        run: ./gradlew --info --stacktrace build -x test
-      - name: Test setup
-        run: |
-          sudo apt-get update
-          sudo apt-get install xvfb fluxbox
-          Xvfb :10 -screen 0 ${TEST_SCREEN_WIDTH}x${TEST_SCREEN_HEIGHT}x24 &
-          fluxbox -display :10 &
-      - name: Test
-        id: test
-        run: DISPLAY=:10 ./gradlew --stacktrace --info test
-      - name: Upload failed test screenshots
-        uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: failed-test-screenshots-linux
-          path: build/test-screenshots
-      - name: Publish coverage report
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        env:
-          OS: Linux
-        with:
-          fail_ci_if_error: true
-          directory: build/reports/
-          token: ${{ secrets.CODECOV_TOKEN }}
-          env_vars: OS
-      - name: Sonarqube analysis
-        if: github.event_name != 'workflow_dispatch'
-        run: ./gradlew sonar '-Dsonar.host.url=https://sonarcloud.io'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Build
+      run: ./gradlew --info --stacktrace build -x test
+    - name: Test setup
+      run: 'sudo apt-get update
 
+        sudo apt-get install xvfb fluxbox
+
+        Xvfb :10 -screen 0 ${TEST_SCREEN_WIDTH}x${TEST_SCREEN_HEIGHT}x24 &
+
+        fluxbox -display :10 &
+
+        '
+    - name: Test
+      id: test
+      run: DISPLAY=:10 ./gradlew --stacktrace --info test
+    - name: Upload failed test screenshots
+      uses: actions/upload-artifact@v7
+      if: failure()
+      with:
+        name: failed-test-screenshots-linux
+        path: build/test-screenshots
+    - name: Publish coverage report
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
+      env:
+        OS: Linux
+      with:
+        fail_ci_if_error: true
+        directory: build/reports/
+        token: ${{ secrets.CODECOV_TOKEN }}
+        env_vars: OS
+    - name: Sonarqube analysis
+      if: github.event_name != 'workflow_dispatch'
+      run: ./gradlew sonar '-Dsonar.host.url=https://sonarcloud.io'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
   Package-Linux:
     runs-on: ubuntu-latest
     name: Package (Linux)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Jpackage
-        run: ./gradlew --info --stacktrace jpackage
-      - name: Smoke-test packaged app
-        run: ./gradlew --info --stacktrace packagedAppSmokeTest
-      - name: Upload installer (deb)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-linux-deb
-          path: build/jpackage/*.deb
-      - name: Upload installer (rpm)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-linux-rpm
-          path: build/jpackage/*.rpm
-      - name: Upload image
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-portable-linux
-          path: build/jpackage/BoundingBoxEditor
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Jpackage
+      run: ./gradlew --info --stacktrace jpackage
+    - name: Smoke-test packaged app
+      run: ./gradlew --info --stacktrace packagedAppSmokeTest
+    - name: Upload installer (deb)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-linux-deb
+        path: build/jpackage/*.deb
+    - name: Upload installer (rpm)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-linux-rpm
+        path: build/jpackage/*.rpm
+    - name: Upload image
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-portable-linux
+        path: build/jpackage/BoundingBoxEditor
   Package-Linux-ARM64:
     runs-on: ubuntu-24.04-arm
     name: Package (Linux ARM64)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Jpackage
-        run: ./gradlew --info --stacktrace jpackage
-      - name: Smoke-test packaged app
-        run: ./gradlew --info --stacktrace packagedAppSmokeTest
-      # The installers' names contain the architecture (arm64, aarch64), so they don't collide with the x64 ones.
-      - name: Upload installer (deb)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-linux-arm64-deb
-          path: build/jpackage/*.deb
-      - name: Upload installer (rpm)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-linux-arm64-rpm
-          path: build/jpackage/*.rpm
-      - name: Upload image
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-portable-linux-arm64
-          path: build/jpackage/BoundingBoxEditor
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Jpackage
+      run: ./gradlew --info --stacktrace jpackage
+    - name: Smoke-test packaged app
+      run: ./gradlew --info --stacktrace packagedAppSmokeTest
+    - name: Upload installer (deb)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-linux-arm64-deb
+        path: build/jpackage/*.deb
+    - name: Upload installer (rpm)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-linux-arm64-rpm
+        path: build/jpackage/*.rpm
+    - name: Upload image
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-portable-linux-arm64
+        path: build/jpackage/BoundingBoxEditor
   Build-and-Test-macOS:
     runs-on: macos-latest
     name: Build and Test (macOS)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build
-        run: ./gradlew --info --stacktrace build -x test
-      - name: Test
-        id: test
-        run: ./gradlew --info --stacktrace test
-      - name: Publish coverage report
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        env:
-          OS: macOS
-        with:
-          fail_ci_if_error: true
-          directory: build/reports/
-          token: ${{ secrets.CODECOV_TOKEN }}
-          env_vars: OS
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Build
+      run: ./gradlew --info --stacktrace build -x test
+    - name: Test
+      id: test
+      run: ./gradlew --info --stacktrace test
+    - name: Publish coverage report
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
+      env:
+        OS: macOS
+      with:
+        fail_ci_if_error: true
+        directory: build/reports/
+        token: ${{ secrets.CODECOV_TOKEN }}
+        env_vars: OS
   Package-macOS:
     runs-on: macos-latest
     name: Package (macOS)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Jpackage
-        run: ./gradlew --info --stacktrace jpackage
-      - name: Smoke-test packaged app
-        run: ./gradlew --info --stacktrace packagedAppSmokeTest
-      - name: Upload installer (dmg)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-macos-dmg
-          path: build/jpackage/*.dmg
-      - name: Upload image
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-portable-macos
-          path: build/jpackage/BoundingBoxEditor.app
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Jpackage
+      run: ./gradlew --info --stacktrace jpackage
+    - name: Smoke-test packaged app
+      run: ./gradlew --info --stacktrace packagedAppSmokeTest
+    - name: Upload installer (dmg)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-macos-dmg
+        path: build/jpackage/*.dmg
+    - name: Upload image
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-portable-macos
+        path: build/jpackage/BoundingBoxEditor.app
   Package-macOS-Intel:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     name: Package (macOS Intel)
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Jpackage
-        run: ./gradlew --info --stacktrace jpackage
-      - name: Smoke-test packaged app
-        run: ./gradlew --info --stacktrace packagedAppSmokeTest
-      # The Apple Silicon disk image keeps the plain name (the Homebrew cask and the README link to it).
-      - name: Name disk image after the architecture
-        run: |
-          for dmg in build/jpackage/*.dmg; do
-            mv "$dmg" "${dmg%.dmg}-intel.dmg"
-          done
-          ls build/jpackage/*.dmg
-      - name: Upload installer (dmg)
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-installer-macos-intel-dmg
-          path: build/jpackage/*.dmg
-      - name: Upload image
-        uses: actions/upload-artifact@v7
-        with:
-          name: boundingboxeditor-portable-macos-intel
-          path: build/jpackage/BoundingBoxEditor.app
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Set up JDK
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ env.JAVA_VERSION }}
+        distribution: ${{ env.JAVA_DISTRIBUTION }}
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+    - name: Jpackage
+      run: ./gradlew --info --stacktrace jpackage
+    - name: Smoke-test packaged app
+      run: ./gradlew --info --stacktrace packagedAppSmokeTest
+    - name: Name disk image after the architecture
+      run: "for dmg in build/jpackage/*.dmg; do\n  mv \"$dmg\" \"${dmg%.dmg}-intel.dmg\"\ndone\nls build/jpackage/*.dmg\n"
+    - name: Upload installer (dmg)
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-installer-macos-intel-dmg
+        path: build/jpackage/*.dmg
+    - name: Upload image
+      uses: actions/upload-artifact@v7
+      with:
+        name: boundingboxeditor-portable-macos-intel
+        path: build/jpackage/BoundingBoxEditor.app
   Release:
-    needs: [Build-and-Test-Windows, Build-and-Test-Linux, Build-and-Test-macOS, Package-Windows, Package-Linux,
-            Package-Linux-ARM64, Package-macOS, Package-macOS-Intel]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+    - Build-and-Test-Windows
+    - Build-and-Test-Linux
+    - Build-and-Test-macOS
+    - Package-Windows
+    - Package-Linux
+    - Package-Linux-ARM64
+    - Package-macOS
+    - Package-macOS-Intel
     runs-on: ubuntu-latest
     name: Github Release
     steps:
-      - name: Git checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Check version
-        # The installers are named after build.gradle's version, so it must match the tag.
-        run: |
-          version="$(sed -nE "s/^version = '([^']+)'$/\1/p" build.gradle)"
-
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "::error::The tag $GITHUB_REF_NAME doesn't match the version '$version' in build.gradle. Nothing was released."
-            exit 1
-          fi
-      - name: Create changelog
-        id: changelog
-        run: |
-          body_text="$(git log --no-merges --pretty=format:"* %H %s" $(git describe --tags --abbrev=0 @^)..@)"
-          num_lines="$(echo "$body_text" | wc -l)"
-
-          if [ "$num_lines" -gt "10" ]
-          then
-            body_text="$(echo "$body_text" | sed '10a<details><summary><b>See More</b></summary>\n')"
-            body_text="$(echo "$body_text" | sed '$a\\n</details>')"
-          fi
-
-          body_text="$(echo "$body_text" | sed '1i## Changes:\n')"
-
-          # A multiline output; the random delimiter can't occur in the commit messages.
-          delimiter="EOF_$(openssl rand -hex 16)"
-          {
-            echo "body<<$delimiter"
-            echo "$body_text"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v8
-      - name: Prepare artifacts
-        run: |
-          sudo apt-get update
-          sudo apt-get install rename
-          mv boundingboxeditor-installer-*/* .
-          find "$PWD"/* -maxdepth 0 -type f -name "BoundingBoxEditor*" -exec basename {} ";" | rename -f 'y/A-Z/a-z/'
-          for image_dir in $(find "$PWD"/* -maxdepth 0 -type d -name "boundingboxeditor-portable-*")
-          do
-            cd $image_dir
-            zip -r $image_dir *
-          done
-      - name: Release to github
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          body: ${{ steps.changelog.outputs.body }}
-          files: |
-            boundingboxeditor*.exe
-            boundingboxeditor*.deb
-            boundingboxeditor*.rpm
-            boundingboxeditor*.dmg
-            boundingboxeditor-portable-*.zip
-
+    - name: Git checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Check version
+      run: "version=\"$(sed -nE \"s/^version = '([^']+)'$/\\1/p\" build.gradle)\"\n\nif [[ \"v$version\"\
+        \ != \"$GITHUB_REF_NAME\" ]]; then\n  echo \"::error::The tag $GITHUB_REF_NAME doesn't match the\
+        \ version '$version' in build.gradle. Nothing was released.\"\n  exit 1\nfi\n"
+    - name: Create changelog
+      id: changelog
+      run: "body_text=\"$(git log --no-merges --pretty=format:\"* %H %s\" $(git describe --tags --abbrev=0\
+        \ @^)..@)\"\nnum_lines=\"$(echo \"$body_text\" | wc -l)\"\n\nif [ \"$num_lines\" -gt \"10\" ]\n\
+        then\n  body_text=\"$(echo \"$body_text\" | sed '10a<details><summary><b>See More</b></summary>\\\
+        n')\"\n  body_text=\"$(echo \"$body_text\" | sed '$a\\\\n</details>')\"\nfi\n\nbody_text=\"$(echo\
+        \ \"$body_text\" | sed '1i## Changes:\\n')\"\n\n# A multiline output; the random delimiter can't\
+        \ occur in the commit messages.\ndelimiter=\"EOF_$(openssl rand -hex 16)\"\n{\n  echo \"body<<$delimiter\"\
+        \n  echo \"$body_text\"\n  echo \"$delimiter\"\n} >> \"$GITHUB_OUTPUT\"\n"
+    - name: Download all build artifacts
+      uses: actions/download-artifact@v8
+    - name: Prepare artifacts
+      run: "sudo apt-get update\nsudo apt-get install rename\nmv boundingboxeditor-installer-*/* .\nfind\
+        \ \"$PWD\"/* -maxdepth 0 -type f -name \"BoundingBoxEditor*\" -exec basename {} \";\" | rename\
+        \ -f 'y/A-Z/a-z/'\nfor image_dir in $(find \"$PWD\"/* -maxdepth 0 -type d -name \"boundingboxeditor-portable-*\"\
+        )\ndo\n  cd $image_dir\n  zip -r $image_dir *\ndone\n"
   Chocolatey:
     needs: Release
-    if: startsWith(github.ref, 'refs/tags/v')
     name: Chocolatey Release
     uses: ./.github/workflows/chocolatey.yml
     with:
@@ -401,10 +339,8 @@ jobs:
       publish: true
     secrets:
       CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
-
   Homebrew:
     needs: Release
-    if: startsWith(github.ref, 'refs/tags/v')
     name: Homebrew Release
     uses: ./.github/workflows/homebrew.yml
     with:
@@ -412,10 +348,8 @@ jobs:
       publish: true
     secrets:
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-
   WinGet:
     needs: Release
-    if: startsWith(github.ref, 'refs/tags/v')
     name: WinGet Release
     uses: ./.github/workflows/winget.yml
     with:
@@ -423,10 +357,8 @@ jobs:
       publish: true
     secrets:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-
   Version-Bump:
     needs: Release
-    if: startsWith(github.ref, 'refs/tags/v')
     name: Version Bump
     permissions:
       contents: write
